@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>American Quiz Show — USA Trivia</title>
+<!-- YouTube Playables SDK: must load before game code. No-ops outside Playables. -->
+<script src="https://www.youtube.com/game_api/v1"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;font-family:Arial,Helvetica,sans-serif;background:#071633;color:#fff}
+#bg{position:fixed;inset:0;width:100%;height:100%}
+#app{position:relative;z-index:2;height:100%;display:flex;align-items:center;justify-content:center;padding:14px}
+.panel{width:min(680px,100%);max-height:100%;overflow:auto;background:rgba(8,25,64,.92);border:3px solid #ffd23f;border-radius:24px;padding:22px;box-shadow:0 18px 50px rgba(0,0,0,.5);text-align:center}
+.badge{display:inline-block;background:#d7263d;color:#fff;font-weight:900;letter-spacing:2px;padding:6px 14px;border-radius:999px;font-size:13px}
+h1{margin:10px 0 4px;font-size:clamp(34px,8vw,62px);line-height:.95;text-transform:uppercase}
+h1 .gold{color:#ffd23f} h2{font-size:clamp(24px,5vw,36px);margin:8px 0}
+.sub{font-size:clamp(16px,3.5vw,20px);color:#dbe7ff;margin:8px 0 16px}
+.btn{display:block;width:100%;margin:10px 0;padding:16px;border:0;border-radius:16px;background:#ffd23f;color:#071633;font-size:clamp(18px,4vw,24px);font-weight:900;cursor:pointer;box-shadow:0 6px 0 #b98a00}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #b98a00}
+.btn.blue{background:#1d6fe0;color:#fff;box-shadow:0 6px 0 #0d3f83}
+.btn.ghost{background:transparent;color:#fff;border:2px solid #7fa8e8;box-shadow:none;font-size:17px;padding:12px}
+.row{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.pill{background:#102d66;border:1px solid #335fa8;border-radius:999px;padding:7px 12px;font-weight:800;font-size:15px}
+#timerWrap{height:14px;background:#102d66;border-radius:99px;overflow:hidden;margin:14px 0}
+#timerBar{height:100%;width:100%;background:linear-gradient(90deg,#2ee66b,#ffd23f,#ff4757);transition:width .1s linear}
+#cat{color:#ffd23f;font-weight:900;letter-spacing:1px;text-transform:uppercase;font-size:14px}
+#q{font-size:clamp(23px,5.2vw,36px);font-weight:900;line-height:1.2;margin:12px 0 18px;min-height:86px;display:flex;align-items:center;justify-content:center}
+.opt{display:block;width:100%;text-align:left;margin:9px 0;padding:15px 16px;border-radius:15px;border:2px solid #335fa8;background:#0d2a5e;color:#fff;font-size:clamp(17px,4vw,21px);font-weight:800;cursor:pointer}
+.opt:hover{border-color:#ffd23f}.opt.correct{background:#159947;border-color:#2ee66b}.opt.wrong{background:#c0392b;border-color:#ff6b5e}.opt:disabled{opacity:.95;cursor:default}
+#fact{min-height:48px;color:#ffe9a3;font-size:17px;margin:12px 0}
+.hidden{display:none!important}
+.stars{font-size:42px;letter-spacing:6px}
+.small{color:#bcd2ff;font-size:14px;line-height:1.5}
+@media(max-height:560px){.panel{padding:14px}#q{min-height:60px}.btn{padding:12px}.opt{padding:11px}}
+</style>
+</head>
+<body>
+<canvas id="bg"></canvas>
+<div id="app">
+  <section class="panel" id="screen-home">
+    <div class="badge">★ USA TRIVIA ★</div>
+    <h1>American<br><span class="gold">Quiz Show</span></h1>
+    <p class="sub">10 questions. 15 seconds each.<br>How many can you get right?</p>
+    <div class="row" style="justify-content:center"><span class="pill">🏆 Best: <span id="bestHome">0</span></span><span class="pill">❤️ 3 Lives</span><span class="pill">🔥 Streak Bonus</span></div>
+    <button class="btn" id="btnPlay">▶ PLAY</button>
+    <button class="btn blue" id="btnHow">HOW TO PLAY</button>
+    <button class="btn ghost" id="btnSound">🔊 SOUND: ON</button>
+    <p class="small">History • Geography • Money • Presidents<br>Sports • Food • Landmarks</p>
+  </section>
+
+  <section class="panel hidden" id="screen-how">
+    <h2>How to Play</h2>
+    <p class="sub" style="text-align:left">1. Tap the correct answer before time runs out.<br><br>2. Fast answers and streaks earn bonus points.<br><br>3. A wrong answer or timeout costs 1 life. You have 3 lives.<br><br>4. Finish 10 questions to complete the round. Questions get harder as you play!</p>
+    <button class="btn" id="btnBack">← BACK</button>
+  </section>
+
+  <section class="panel hidden" id="screen-game">
+    <div class="row">
+      <span class="pill">⭐ <span id="score">0</span></span>
+      <span class="pill" id="lives">❤️❤️❤️</span>
+      <span class="pill">Q <span id="qnum">1</span>/10</span>
+      <button class="pill" id="btnPause" style="cursor:pointer;color:#fff">⏸</button>
+    </div>
+    <div id="timerWrap"><div id="timerBar"></div></div>
+    <div id="cat">History • Easy</div>
+    <div id="q"></div>
+    <div id="opts"></div>
+    <div id="fact"></div>
+  </section>
+
+  <section class="panel hidden" id="screen-pause">
+    <h2>⏸ Paused</h2><p class="sub">Take a breath, champion.</p>
+    <button class="btn" id="btnResume">▶ RESUME</button>
+    <button class="btn ghost" id="btnQuit">QUIT TO MENU</button>
+  </section>
+
+  <section class="panel hidden" id="screen-over">
+    <div class="badge">ROUND COMPLETE</div>
+    <h2 id="overTitle">Great Game!</h2>
+    <div class="stars" id="stars">★★★</div>
+    <p class="sub" id="overText"></p>
+    <div class="row" style="justify-content:center"><span class="pill">⭐ Score: <span id="finalScore">0</span></span><span class="pill">✅ Correct: <span id="finalCorrect">0</span>/10</span><span class="pill">🏆 Best: <span id="bestOver">0</span></span></div>
+    <button class="btn" id="btnAgain">↻ PLAY AGAIN</button>
+    <button class="btn ghost" id="btnMenu">MENU</button>
+  </section>
+</div>
+<script>
+"use strict";
+/* Original game code, art (canvas/CSS) and sound (WebAudio tones) — created for this project.
+   Questions written for this project from general public facts. */
+// [category, difficulty 1-3, question, [options], correctIndex, fact]
+const QUESTIONS=[
+["History",1,"In which year did the United States declare independence?",["1776","1783","1801","1865"],0,"The Declaration of Independence was adopted on July 4, 1776."],
+["History",1,"Who was the main author of the Declaration of Independence?",["George Washington","Thomas Jefferson","Abraham Lincoln","John Adams"],1,"Jefferson drafted most of the Declaration."],
+["History",1,"The American Civil War ended in which year?",["1776","1812","1865","1918"],2,"The Civil War ended in 1865."],
+["History",2,"The Louisiana Purchase bought land from which country?",["Spain","Britain","France","Mexico"],2,"The U.S. bought the territory from France in 1803."],
+["History",1,"The first U.S. Moon landing happened in which year?",["1959","1969","1975","1981"],1,"Apollo 11 landed on the Moon in 1969."],
+["History",2,"In which city was the U.S. Constitution signed?",["New York","Boston","Philadelphia","Washington, D.C."],2,"It was signed in Philadelphia in 1787."],
+["History",2,"Which president issued the Emancipation Proclamation?",["Andrew Jackson","Abraham Lincoln","Ulysses Grant","Theodore Roosevelt"],1,"Lincoln issued it during the Civil War."],
+["History",3,"The 19th Amendment gave women the right to do what?",["Own land","Vote","Drive","Hold office"],1,"It guaranteed women's right to vote in 1920."],
+["History",2,"Alaska was purchased from which country?",["Canada","Russia","France","Spain"],1,"The U.S. bought Alaska from Russia in 1867."],
+["History",1,"Which was the 50th U.S. state?",["Alaska","Arizona","Hawaii","New Mexico"],2,"Hawaii became the 50th state in 1959."],
+["History",3,"The first transcontinental railroad was completed in which state?",["Colorado","Utah","Nevada","Kansas"],1,"The golden spike was driven in Utah in 1869."],
+["History",2,"Pearl Harbor was attacked in which year?",["1939","1941","1943","1945"],1,"The attack was on December 7, 1941."],
+["History",3,"The Treaty of Paris ended which war in 1783?",["Civil War","War of 1812","Revolutionary War","Spanish-American War"],2,"It formally ended the Revolutionary War."],
+["History",2,"California's famous Gold Rush peaked around which year?",["1803","1849","1906","1929"],1,"Forty-niners rushed to California in 1849."],
+["History",3,"Jamestown, the first permanent English settlement, was founded in which year?",["1492","1607","1620","1700"],1,"Jamestown, Virginia was founded in 1607."],
+["History",2,"The Great Depression began after a stock market crash in which year?",["1914","1929","1945","1960"],1,"The crash of 1929 began the Depression."],
+["History",1,"Thanksgiving traditions trace back to settlers at which colony?",["Jamestown","Plymouth","Roanoke","Salem"],1,"The Pilgrims settled at Plymouth in 1620."],
+["Geography",1,"Which is the largest U.S. state by area?",["Texas","California","Alaska","Montana"],2,"Alaska is by far the largest state."],
+["Geography",1,"Which is the smallest U.S. state?",["Delaware","Rhode Island","Connecticut","Hawaii"],1,"Rhode Island is the smallest state."],
+["Geography",1,"The Grand Canyon is in which state?",["Utah","Nevada","Arizona","Colorado"],2,"The Grand Canyon is in Arizona."],
+["Geography",1,"What is the capital of Texas?",["Houston","Dallas","Austin","San Antonio"],2,"Austin is the capital of Texas."],
+["Geography",2,"Which is the largest of the Great Lakes?",["Lake Erie","Lake Michigan","Lake Superior","Lake Ontario"],2,"Lake Superior is the largest Great Lake."],
+["Geography",2,"Denali, the tallest U.S. mountain, is in which state?",["Colorado","Washington","Alaska","Wyoming"],2,"Denali rises in Alaska."],
+["Geography",1,"Chicago sits on the shore of which lake?",["Lake Erie","Lake Michigan","Lake Huron","Lake Ontario"],1,"Chicago is on Lake Michigan."],
+["Geography",2,"The Great Salt Lake is in which state?",["Nevada","Utah","Idaho","Arizona"],1,"It is in northern Utah."],
+["Geography",1,"What is the capital of Colorado?",["Boulder","Aspen","Denver","Colorado Springs"],2,"Denver is Colorado's capital."],
+["Geography",2,"Yellowstone National Park is mostly in which state?",["Montana","Idaho","Wyoming","Utah"],2,"Most of Yellowstone is in Wyoming."],
+["Geography",3,"Which river is generally considered the longest in the United States?",["Mississippi","Missouri","Colorado","Rio Grande"],1,"The Missouri River is the longest."],
+["Geography",1,"Florida is a peninsula between the Atlantic Ocean and what?",["Pacific Ocean","Gulf of Mexico","Hudson Bay","Great Lakes"],1,"The Gulf of Mexico is west of Florida."],
+["Geography",2,"Death Valley is in which state?",["Arizona","Nevada","California","New Mexico"],2,"Death Valley is in California."],
+["Geography",1,"Which country borders the U.S. to the north?",["Mexico","Canada","Cuba","Russia"],1,"Canada is the northern neighbor."],
+["Geography",3,"New Orleans sits near the mouth of which river?",["Ohio","Mississippi","Missouri","Arkansas"],1,"The Mississippi reaches the Gulf near New Orleans."],
+["Geography",2,"The Appalachian Mountains run along which side of the U.S.?",["West","East","South","North"],1,"The Appalachians are in the east."],
+["Geography",3,"Which state has the longest coastline?",["Florida","California","Alaska","Texas"],2,"Alaska has the longest coastline."],
+["Money",1,"Who is on the $100 bill?",["George Washington","Benjamin Franklin","Abraham Lincoln","Thomas Jefferson"],1,"Franklin is on the $100 bill."],
+["Money",1,"Alexander Hamilton is on which bill?",["$5","$10","$20","$50"],1,"Hamilton is on the $10 bill."],
+["Money",1,"Who is on the $2 bill?",["Thomas Jefferson","John Adams","James Madison","Andrew Jackson"],0,"Jefferson is on the $2 bill."],
+["Money",1,"How many cents is a nickel worth?",["1","5","10","25"],1,"A nickel is five cents."],
+["Money",1,"How many cents is a dime worth?",["5","10","25","50"],1,"A dime is ten cents."],
+["Money",1,"Who appears on the U.S. penny?",["Washington","Lincoln","Roosevelt","Kennedy"],1,"Lincoln has been on the penny since 1909."],
+["Money",2,"Who appears on the dime?",["Franklin D. Roosevelt","Theodore Roosevelt","Dwight Eisenhower","Harry Truman"],0,"FDR is on the dime."],
+["Money",2,"Fort Knox is famous for storing what?",["Oil","Gold","Diamonds","Cars"],1,"Fort Knox stores much of America's gold."],
+["Money",3,"'In God We Trust' first appeared on which coin?",["Penny","Two-cent coin","Nickel","Quarter"],1,"It first appeared on the two-cent coin in 1864."],
+["Money",2,"The Federal Reserve was created in which year?",["1792","1863","1913","1971"],2,"The Federal Reserve Act passed in 1913."],
+["Money",2,"Wall Street, home of the New York Stock Exchange, is in which city?",["Chicago","New York City","Boston","Philadelphia"],1,"Wall Street is in Manhattan, New York City."],
+["Money",3,"Which agency prints U.S. paper money?",["U.S. Mint","Bureau of Engraving and Printing","Federal Reserve","Treasury Police"],1,"The Bureau of Engraving and Printing prints bills."],
+["Money",1,"Who is on the $1 bill?",["Lincoln","Washington","Jefferson","Jackson"],1,"Washington is on the $1 bill."],
+["Money",1,"Who is on the $5 bill?",["Lincoln","Grant","Franklin","Hamilton"],0,"Lincoln is on the $5 bill."],
+["Money",2,"Who is on the half-dollar coin?",["Kennedy","Eisenhower","Washington","Jefferson"],0,"John F. Kennedy is on the half dollar."],
+["Money",3,"The U.S. Mint was established in which year?",["1776","1792","1861","1913"],1,"The Mint was created in 1792."],
+["Money",2,"Is the $2 bill still printed?",["No, banned","Yes, still printed","Only for movies","Only in Texas"],1,"Yes, the $2 bill is still a current denomination."],
+["Presidents",1,"Who was the first U.S. president?",["John Adams","Thomas Jefferson","George Washington","James Madison"],2,"Washington served from 1789 to 1797."],
+["Presidents",1,"Who was president during the Civil War?",["Abraham Lincoln","Andrew Johnson","Ulysses Grant","James Buchanan"],0,"Lincoln led the Union during the Civil War."],
+["Presidents",2,"Which president served four terms?",["Theodore Roosevelt","Franklin D. Roosevelt","Woodrow Wilson","Harry Truman"],1,"FDR was elected four times."],
+["Presidents",2,"Which president was the first to live in the White House?",["Washington","John Adams","Jefferson","Madison"],1,"John Adams moved in during 1800."],
+["Presidents",3,"Who is the tallest U.S. president?",["Washington","Jefferson","Lincoln","Lyndon Johnson"],2,"Lincoln stood about 6 feet 4 inches."],
+["Presidents",3,"Who is the shortest U.S. president?",["James Madison","Martin Van Buren","John Adams","Jimmy Carter"],0,"Madison was about 5 feet 4 inches."],
+["Presidents",1,"Which president was born in Hawaii?",["Bill Clinton","Barack Obama","George W. Bush","Joe Biden"],1,"Obama was born in Honolulu."],
+["Presidents",2,"Which president resigned from office?",["Lyndon Johnson","Richard Nixon","Gerald Ford","Jimmy Carter"],1,"Nixon resigned in 1974."],
+["Presidents",2,"Which president led the Rough Riders?",["William McKinley","Theodore Roosevelt","Woodrow Wilson","Calvin Coolidge"],1,"Theodore Roosevelt led them in 1898."],
+["Presidents",1,"Andrew Jackson appears on which bill?",["$10","$20","$50","$100"],1,"Jackson is on the $20 bill."],
+["Presidents",2,"Which president was a famous Civil War general before office?",["Ulysses S. Grant","Andrew Johnson","Rutherford Hayes","James Garfield"],0,"Grant commanded Union armies."],
+["Presidents",2,"Dwight Eisenhower was a top commander in which war?",["World War I","World War II","Korean War","Vietnam War"],1,"He led Allied forces in Europe in WWII."],
+["Presidents",3,"The Monroe Doctrine is named for which president?",["James Monroe","John Quincy Adams","Andrew Jackson","Martin Van Buren"],0,"It was announced in 1823."],
+["Presidents",1,"Who became president after Franklin D. Roosevelt died?",["Harry Truman","Dwight Eisenhower","John Kennedy","Lyndon Johnson"],0,"Truman took office in 1945."],
+["Presidents",3,"Which president was a peanut farmer from Georgia?",["Jimmy Carter","Bill Clinton","Lyndon Johnson","Richard Nixon"],0,"Carter farmed peanuts in Plains, Georgia."],
+["Presidents",2,"Which president was a Hollywood actor before politics?",["Gerald Ford","Ronald Reagan","George H. W. Bush","Richard Nixon"],1,"Reagan acted in films in the 1930s-50s."],
+["Presidents",3,"Who was the youngest elected president?",["Theodore Roosevelt","John F. Kennedy","Bill Clinton","Barack Obama"],1,"Kennedy was elected at age 43."],
+["Sports",1,"How many innings are in a standard baseball game?",["7","8","9","10"],2,"A standard game has nine innings."],
+["Sports",1,"The Super Bowl decides the champion of which league?",["NBA","NFL","MLB","NHL"],1,"It is the NFL championship game."],
+["Sports",1,"How many quarters are in an NBA game?",["2","3","4","5"],2,"NBA games have four quarters."],
+["Sports",2,"The Masters golf tournament is played in which city?",["Atlanta","Augusta","Savannah","Athens"],1,"It is played in Augusta, Georgia."],
+["Sports",2,"The Stanley Cup is awarded in which sport?",["Baseball","Hockey","Soccer","Basketball"],1,"It is hockey's championship trophy."],
+["Sports",1,"A football touchdown is worth how many points?",["3","6","7","2"],1,"A touchdown is worth six points."],
+["Sports",3,"Basketball was invented in which Massachusetts city?",["Boston","Springfield","Worcester","Cambridge"],1,"James Naismith invented it in Springfield in 1891."],
+["Sports",2,"The Kentucky Derby is a race for which animals?",["Dogs","Horses","Cars","Boats"],1,"It is a famous horse race."],
+["Sports",2,"March Madness is a tournament in which sport?",["College basketball","College football","Baseball","Golf"],0,"It is the NCAA basketball tournament."],
+["Sports",1,"Michael Jordan became famous playing for which team?",["Lakers","Celtics","Bulls","Knicks"],2,"Jordan starred for the Chicago Bulls."],
+["Sports",2,"The Indianapolis 500 is held in which state?",["Ohio","Indiana","Illinois","Michigan"],1,"It races in Indianapolis, Indiana."],
+["Sports",3,"Los Angeles will host the Summer Olympics in which year?",["2026","2028","2030","2032"],1,"LA hosts the 2028 Summer Games."],
+["Sports",2,"The U.S. Open tennis tournament is played in which city?",["Los Angeles","Miami","New York City","Chicago"],2,"It is played in Queens, New York City."],
+["Sports",3,"A marathon is about how many miles?",["13","20","26","32"],2,"A marathon is 26.2 miles."],
+["Sports",1,"Serena Williams is famous in which sport?",["Golf","Tennis","Soccer","Swimming"],1,"Serena is a tennis champion."],
+["Sports",2,"The 2026 FIFA World Cup will be co-hosted by the U.S., Canada, and which country?",["Brazil","Mexico","England","Spain"],1,"Mexico is the third host."],
+["Sports",3,"Babe Ruth hit most of his home runs for which team?",["Red Sox","Yankees","Cubs","Dodgers"],1,"Ruth starred for the New York Yankees."],
+["Food",1,"Which bird is the classic Thanksgiving main dish?",["Chicken","Turkey","Duck","Goose"],1,"Turkey is the Thanksgiving centerpiece."],
+["Food",2,"Deep-dish pizza is famous in which city?",["New York","Chicago","Detroit","Boston"],1,"Chicago is known for deep-dish pizza."],
+["Food",2,"Clam chowder is a classic soup of which region?",["New England","Texas","California","Midwest"],0,"New England clam chowder is creamy and famous."],
+["Food",2,"Gumbo is a famous dish from which state?",["Louisiana","Georgia","Alabama","Mississippi"],0,"Gumbo comes from Louisiana."],
+["Food",1,"A Philly cheesesteak comes from which city?",["Pittsburgh","Philadelphia","Baltimore","Newark"],1,"It is Philadelphia's famous sandwich."],
+["Food",2,"Buffalo wings were created in which state?",["New York","Ohio","Pennsylvania","Illinois"],0,"They began in Buffalo, New York."],
+["Food",1,"Key lime pie is associated with which state?",["California","Florida","Hawaii","Arizona"],1,"Key limes grow in the Florida Keys."],
+["Food",2,"Maine is most famous for which seafood?",["Shrimp","Lobster","Crab","Oysters"],1,"Maine lobster is world famous."],
+["Food",1,"S'mores are made with marshmallow, chocolate, and what?",["Cookies","Graham crackers","Cake","Waffles"],1,"Graham crackers hold a s'more together."],
+["Food",2,"Which pie is a Thanksgiving classic?",["Key lime","Pumpkin","Pecan only","Apple only"],1,"Pumpkin pie is a holiday favorite."],
+["Food",3,"Fortune cookies were popularized in which U.S. state?",["New York","California","Hawaii","Washington"],1,"They were popularized in California."],
+["Food",1,"Cornbread is a classic side dish of which region?",["The South","New England","Pacific Northwest","Great Plains only"],0,"Cornbread is a Southern staple."],
+["Food",2,"Which city is famous for bagels and delis?",["Chicago","New York City","Los Angeles","Houston"],1,"New York bagels are legendary."],
+["Food",3,"Jambalaya is a rice dish from which cuisine?",["Cajun and Creole","Tex-Mex","Hawaiian","Amish"],0,"Jambalaya is Cajun and Creole."],
+["Food",1,"What is the main ingredient in guacamole?",["Tomato","Avocado","Onion","Pepper"],1,"Guacamole is made from avocados."],
+["Food",2,"Chicago-style hot dogs traditionally never include what?",["Mustard","Ketchup","Onions","Relish"],1,"Locals say never ketchup on a Chicago dog."],
+["Food",3,"Hoppin' John, eaten for New Year luck, is made with rice and what?",["Black-eyed peas","Corn","Potatoes","Beans only"],0,"It pairs rice with black-eyed peas."],
+["Landmarks",1,"The Statue of Liberty stands in which harbor?",["Boston","New York","San Francisco","Baltimore"],1,"She stands in New York Harbor."],
+["Landmarks",1,"The Golden Gate Bridge is in which city?",["Los Angeles","San Diego","San Francisco","Seattle"],2,"It spans the Golden Gate in San Francisco."],
+["Landmarks",2,"Mount Rushmore is in which state?",["Wyoming","South Dakota","Montana","Colorado"],1,"It is carved in South Dakota."],
+["Landmarks",1,"How many presidents are carved on Mount Rushmore?",["2","3","4","5"],2,"Washington, Jefferson, Roosevelt, and Lincoln."],
+["Landmarks",1,"The Gateway Arch is in which city?",["Chicago","St. Louis","Kansas City","Memphis"],1,"The Arch stands in St. Louis."],
+["Landmarks",2,"The Space Needle is a landmark of which city?",["Portland","Seattle","Denver","Phoenix"],1,"It was built for Seattle's 1962 World's Fair."],
+["Landmarks",1,"The Hollywood Sign overlooks which city?",["Las Vegas","Los Angeles","San Diego","Phoenix"],1,"It overlooks Los Angeles."],
+["Landmarks",2,"The Alamo is in which Texas city?",["Houston","Austin","San Antonio","Dallas"],2,"The Alamo is in San Antonio."],
+["Landmarks",2,"Hoover Dam sits on the border of Nevada and which state?",["California","Arizona","Utah","Oregon"],1,"It crosses into Arizona."],
+["Landmarks",1,"Niagara Falls borders New York and which country?",["Mexico","Canada","Cuba","Iceland"],1,"Canada is across the falls."],
+["Landmarks",2,"The Liberty Bell is in which city?",["Boston","Philadelphia","New York","Washington, D.C."],1,"It is in Philadelphia."],
+["Landmarks",1,"The White House is in which city?",["New York","Washington, D.C.","Philadelphia","Richmond"],1,"It is in the nation's capital."],
+["Landmarks",3,"Route 66 originally ran from Chicago to which city?",["Las Vegas","Santa Monica","Phoenix","San Francisco"],1,"It ended in Santa Monica, California."],
+["Landmarks",2,"The Empire State Building is in which city?",["Chicago","New York City","Boston","Atlanta"],1,"It towers over Manhattan."],
+["Landmarks",3,"Which country gave the Statue of Liberty to the U.S.?",["Britain","France","Spain","Italy"],1,"France gifted it in 1886."],
+["Landmarks",2,"The Washington Monument is shaped like what?",["A dome","An obelisk","A pyramid","An arch"],1,"It is a tall stone obelisk."],
+["Landmarks",3,"Giant sequoia trees grow naturally in which state?",["Oregon","California","Washington","Nevada"],1,"They grow in California's Sierra Nevada."],
+];
+const $=id=>document.getElementById(id);
+const screens=["home","how","game","pause","over"];
+function show(n){screens.forEach(s=>$("screen-"+s).classList.toggle("hidden",s!==n));}
+/* --- Playables SDK (guarded) --- */
+const SDK=(window.ytgame&&window.ytgame.game)?window.ytgame:null;
+let sdkAudio=true;
+function sdkFirst(){try{SDK&&SDK.game.firstFrameReady&&SDK.game.firstFrameReady();}catch(e){}}
+function sdkReady(){try{SDK&&SDK.game.gameReady&&SDK.game.gameReady();}catch(e){}}
+async function loadBest(){
+  let v=0;
+  try{ if(SDK&&SDK.game.loadData){const d=await SDK.game.loadData(); if(d){const o=typeof d==="string"?JSON.parse(d):d; v=o.best||0;}} }catch(e){}
+  if(!v){try{v=+localStorage.getItem("aqs_best")||0;}catch(e){}}
+  return v;
+}
+function saveBest(v){
+  try{localStorage.setItem("aqs_best",String(v));}catch(e){}
+  try{SDK&&SDK.game.saveData&&SDK.game.saveData(JSON.stringify({best:v}));}catch(e){}
+}
+/* --- Sound: original WebAudio tones --- */
+let AC=null,soundOn=true;
+function tone(f,t=0.15,type="sine",vol=0.15,delay=0){
+  if(!soundOn||!sdkAudio)return;
+  try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+  const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+delay;
+  o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,s);g.gain.exponentialRampToValueAtTime(0.001,s+t);
+  o.connect(g).connect(AC.destination);o.start(s);o.stop(s+t);}catch(e){}
+}
+const sfx={click:()=>tone(660,.08,"triangle",.12),good:()=>{tone(660,.12,"triangle",.16);tone(880,.18,"triangle",.16,.1);},
+bad:()=>tone(180,.3,"sawtooth",.1),tick:()=>tone(1000,.05,"square",.05),win:()=>[523,659,784,1046].forEach((f,i)=>tone(f,.22,"triangle",.16,i*.13))};
+/* --- Background: original canvas stars/stripes --- */
+const cv=$("bg"),ctx=cv.getContext("2d");let stars=[];
+function resize(){cv.width=innerWidth;cv.height=innerHeight;stars=Array.from({length:90},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:Math.random()*2+0.6,p:Math.random()*6.28}));}
+addEventListener("resize",resize);resize();
+(function draw(t){
+  const g=ctx.createLinearGradient(0,0,0,cv.height);g.addColorStop(0,"#0a2a6b");g.addColorStop(1,"#050f2b");
+  ctx.fillStyle=g;ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.fillStyle="rgba(215,38,61,.16)";
+  for(let i=0;i<6;i++){ctx.beginPath();ctx.ellipse(cv.width/2,cv.height+120,cv.width*(.55+i*.12),220+i*55,0,Math.PI,2*Math.PI);ctx.fill();}
+  stars.forEach(s=>{ctx.globalAlpha=.45+.55*Math.abs(Math.sin(t/700+s.p));ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,6.28);ctx.fill();});
+  ctx.globalAlpha=1;requestAnimationFrame(draw);
+})(0);
+/* --- Game state --- */
+let best=0,queue=[],idx=0,score=0,lives=3,streak=0,correct=0,timer=null,timeLeft=15,locked=false,paused=false,lastTickSec=99;
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function buildQueue(){
+  // 10 questions, difficulty rises: 4 easy, 4 medium, 2 hard; avoid category repeats back-to-back
+  const pick=(d,n)=>shuffle(QUESTIONS.filter(q=>q[1]===d)).slice(0,n);
+  let q=[...pick(1,4),...pick(2,4),...pick(3,2)];
+  for(let i=1;i<q.length;i++)if(q[i][0]===q[i-1][0]){const j=q.findIndex((x,k)=>k>i&&x[0]!==q[i-1][0]);if(j>0)[q[i],q[j]]=[q[j],q[i]];}
+  return q;
+}
+function hud(){$("score").textContent=score;$("lives").textContent="❤️".repeat(Math.max(lives,0))+"🖤".repeat(3-Math.max(lives,0));$("qnum").textContent=Math.min(idx+1,10);}
+function startGame(){queue=buildQueue();idx=0;score=0;lives=3;streak=0;correct=0;paused=false;show("game");nextQ();}
+function nextQ(){
+  if(idx>=10||lives<=0)return gameOver();
+  locked=false;timeLeft=15;lastTickSec=99;hud();
+  const q=queue[idx];
+  $("cat").textContent=q[0]+" • "+["","Easy","Medium","Hard"][q[1]]+(streak>=2?" • 🔥 Streak x"+streak:"");
+  $("q").textContent=q[2];$("fact").textContent="";
+  const order=shuffle(q[3].map((t,i)=>({t,ok:i===q[4]})));
+  $("opts").innerHTML="";
+  order.forEach(o=>{const b=document.createElement("button");b.className="opt";b.textContent=o.t;b.onclick=()=>answer(b,o.ok);$("opts").appendChild(b);});
+  clearInterval(timer);
+  timer=setInterval(()=>{if(paused||locked)return;timeLeft-=0.1;$("timerBar").style.width=Math.max(timeLeft/15*100,0)+"%";
+    const s=Math.ceil(timeLeft);if(s<=3&&s!==lastTickSec&&s>0){lastTickSec=s;sfx.tick();}
+    if(timeLeft<=0)answer(null,false,true);},100);
+  $("timerBar").style.width="100%";
+}
+function answer(btn,ok,timeout){
+  if(locked)return;locked=true;clearInterval(timer);
+  const q=queue[idx];
+  [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===q[3][q[4]])b.classList.add("correct");});
+  if(ok){correct++;streak++;const pts=100+Math.round(timeLeft)*10+Math.min(streak-1,5)*25;score+=pts;
+    $("fact").textContent="✅ Correct! +"+pts+" — "+q[5];sfx.good();}
+  else{lives--;streak=0;if(btn)btn.classList.add("wrong");
+    $("fact").textContent=(timeout?"⏰ Time up! ":"❌ Not quite. ")+q[5];sfx.bad();}
+  hud();idx++;setTimeout(nextQ,2100);
+}
+function gameOver(){
+  clearInterval(timer);
+  if(score>best){best=score;saveBest(best);}
+  $("finalScore").textContent=score;$("finalCorrect").textContent=correct;$("bestOver").textContent=best;$("bestHome").textContent=best;
+  const stars=correct>=9?3:correct>=7?2:correct>=5?1:0;
+  $("stars").textContent="★".repeat(stars)+"☆".repeat(3-stars);
+  $("overTitle").textContent=lives<=0?"Out of Lives!":correct>=9?"🏆 Quiz Champion!":correct>=7?"Great Game!":correct>=5?"Good Try!":"Keep Practicing!";
+  $("overText").textContent="You answered "+correct+" of 10 questions correctly."+(streak>=3?" Best streak fire! 🔥":"");
+  show("over");if(stars>=2)sfx.win();
+}
+function pauseGame(v){paused=v;if(v)show("pause");else show("game");}
+/* --- Wire UI --- */
+$("btnPlay").onclick=()=>{sfx.click();startGame();};
+$("btnHow").onclick=()=>{sfx.click();show("how");};
+$("btnBack").onclick=()=>{sfx.click();show("home");};
+$("btnSound").onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?"🔊 SOUND: ON":"🔇 SOUND: OFF";sfx.click();};
+$("btnPause").onclick=()=>{sfx.click();pauseGame(true);};
+$("btnResume").onclick=()=>{sfx.click();pauseGame(false);};
+$("btnQuit").onclick=()=>{sfx.click();clearInterval(timer);paused=false;show("home");};
+$("btnAgain").onclick=()=>{sfx.click();startGame();};
+$("btnMenu").onclick=()=>{sfx.click();show("home");};
+document.addEventListener("keydown",e=>{
+  if(e.key>="1"&&e.key<="4"&&!$("screen-game").classList.contains("hidden")){const b=$("opts").children[+e.key-1];b&&b.click();}
+  if(e.key==="Escape"&&!$("screen-game").classList.contains("hidden"))pauseGame(true);
+});
+/* --- SDK lifecycle --- */
+try{SDK&&SDK.system&&SDK.system.onPause&&SDK.system.onPause(()=>{if(!$("screen-game").classList.contains("hidden"))pauseGame(true);});}catch(e){}
+try{SDK&&SDK.system&&SDK.system.onResume&&SDK.system.onResume(()=>{});}catch(e){}
+try{if(SDK&&SDK.system){if(SDK.system.isAudioEnabled)sdkAudio=!!SDK.system.isAudioEnabled();
+  SDK.system.onAudioEnabledChange&&SDK.system.onAudioEnabledChange(v=>sdkAudio=!!v);}}catch(e){}
+sdkFirst();
+loadBest().then(v=>{best=v;$("bestHome").textContent=best;sdkReady();});
+</script>
+</body>
+</html>
